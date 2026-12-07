@@ -24,7 +24,7 @@ validated, and adaptive parsing with a real AI model is not proven.** See
 |---|---|
 | `ingestion.py` | Streams `.log .txt .csv .jsonl`, loads `.json`; skips label and readme files |
 | `inspection.py` | Profile, plus two disjoint random samples (design and holdout) |
-| `adaptation.py` | Provider interface: none (default), mock, Anthropic |
+| `adaptation.py` | Provider interface: none (default), mock, Groq |
 | `validation.py` | Static and quality guardrails; APPROVED, NEEDS_REVIEW or REJECTED |
 | `parsing.py` | One configuration-driven parser, and redaction of withheld text |
 | `normalization.py` | Canonical record, UTC timestamps, severity mapping |
@@ -169,7 +169,7 @@ credentials are used.
 
 ## Outstanding validation
 
-1. **Live AI adaptation on an unseen dataset is unverified.** The Anthropic provider has only
+1. **Live AI adaptation on an unseen dataset is unverified.** The Groq provider has only
    been tested with a fake client.
 2. **Adaptive parsing is not proven.** Two formats were handled by one parser engine, with
    hand-written configurations.

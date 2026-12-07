@@ -1,0 +1,27 @@
+{
+  "window_minutes": 5,
+  "metrics_window_minutes": [1, 5],
+  "history_windows": 48,
+  "min_history_windows": 12,
+  "ewma_alpha": 0.1,
+  "threshold_quantile": 0.95,
+  "timing_quantile": 0.99,
+  "timing_min_support": 30,
+  "timing_min_scale_seconds": 1.0,
+  "rare_threshold": 1.0,
+  "rare_warmup_windows": 12,
+  "isolation_trees": 200,
+  "emit": ["severity_rule", "zscore", "rare_template", "timing", "isoforest"],
+  "incident_gap_minutes": 5,
+  "slow_latency_ms": 1000,
+  "restart_regex": "(?i)\\b(reboot|rebooting|rebooted|restart|restarting|restarted|spawned)\\b",
+  "timeout_regex": "(?i)(timed[ -]?out|timeout)",
+  "fit_fraction": 0.6,
+  "calibrate_fraction": 0.2,
+  "datasets": {
+    "openstack": {
+      "fit_files": ["openstack_normal1.log"],
+      "calibrate_files": ["openstack_normal2.log"]
+    }
+  }
+}

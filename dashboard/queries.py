@@ -1,4 +1,4 @@
-"""Read-only access to what Agent 1 already wrote. No parsing or processing happens here."""
+"""Read-only access to what the agents already wrote. No parsing or detection happens here."""
 
 import json
 import os
@@ -41,6 +41,9 @@ class Dataset:
             "Drain3 state": root / "artifacts/drain3" / name / "state.bin",
             "Rejected records": root / "data/interim" / name / "rejected.jsonl",
             "Reports": root / "reports/agent1" / name,
+            "Window metrics": root / "data/processed" / name / "metrics.parquet",
+            "Anomaly signals": root / "data/processed" / name / "anomalies.parquet",
+            "Incidents": root / "data/processed" / name / "incidents.parquet",
         }
         self.con = duckdb.connect()
         for view, key in (("logs", "Normalised records"), ("features", "Record features")):
@@ -189,3 +192,156 @@ class Dataset:
                          "FROM features GROUP BY 1 ORDER BY 1")
         found = {r["bin"]: r["records"] for r in rows}
         return [{"label": label, "records": found.get(i, 0)} for i, label in enumerate(labels)]
+
+    # ---- Agent 2: anomalies --------------------------------------------------------
+
+    def has_anomalies(self) -> bool:
+        return all(self.paths[k].exists()
+                   for k in ("Window metrics", "Anomaly signals", "Incidents"))
+
+    def _file(self, key: str) -> str:
+        return f"read_parquet({_literal(self.paths[key])})"
+
+    def agent2_report(self, name: str) -> dict | None:
+        path = self.root / "reports/agent2" / self.name / f"{name}.json"
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+    def window_minutes(self) -> int:
+        path = self.root / "configs/agent2.json"
+        if not path.exists():
+            return 5
+        return int(json.loads(path.read_text(encoding="utf-8"))["window_minutes"])
+
+    def anomaly_totals(self) -> dict:
+        signals, incidents = self._file("Anomaly signals"), self._file("Incidents")
+        return {
+            "signals": self.rows(f"SELECT count(*) AS n FROM {signals}")[0]["n"],
+            "detectors": self.rows(f"SELECT detector_type AS detector, count(*) AS signals "
+                                   f"FROM {signals} GROUP BY 1 ORDER BY 2 DESC"),
+            "severity": self.rows(f"SELECT severity AS label, count(*) AS signals "
+                                  f"FROM {signals} GROUP BY 1"),
+            **self.rows(f"""SELECT count(*) AS incidents,
+                                   count(*) FILTER (WHERE detector_count >= 2) AS agreed,
+                                   count(*) FILTER (WHERE detector_count >= 3) AS strong
+                            FROM {incidents}""")[0],
+        }
+
+    def _bucket(self) -> str:
+        """Days for long datasets, hours for short ones."""
+        days = self.rows(f"SELECT date_diff('day', min(window_start), max(window_start)) AS d "
+                         f"FROM {self._file('Window metrics')}")[0]["d"]
+        return "day" if (days or 0) > 7 else "hour"
+
+    def signal_buckets(self) -> tuple[str, list[dict]]:
+        bucket = self._bucket()
+        return bucket, self.rows(
+            f"""SELECT date_trunc('{bucket}', window_start AT TIME ZONE 'UTC') AS time,
+                       detector_type AS detector, service, count(*) AS signals
+                FROM {self._file('Anomaly signals')} GROUP BY ALL ORDER BY 1""")
+
+    def metric_services(self) -> list[str]:
+        """Services, the ones with most signals first."""
+        return [r["service"] for r in self.rows(
+            f"""SELECT m.service, count(a.anomaly_id) AS n
+                FROM (SELECT DISTINCT service FROM {self._file('Window metrics')}) m
+                LEFT JOIN {self._file('Anomaly signals')} a USING (service)
+                GROUP BY 1 ORDER BY n DESC, 1""")]
+
+    def signal_days(self, service: str) -> list[dict]:
+        return self.rows(
+            f"""SELECT CAST(window_start AT TIME ZONE 'UTC' AS DATE) AS day, count(*) AS signals
+                FROM {self._file('Anomaly signals')} WHERE service = ?
+                GROUP BY 1 ORDER BY 2 DESC, 1""", [service])
+
+    def timeline(self, service: str, day=None) -> dict:
+        """Window metrics for one service: one day in detail, or everything summarised."""
+        minutes = self.window_minutes()
+        if day is None:
+            unit = self._bucket()
+            start = f"date_trunc('{unit}', window_start AT TIME ZONE 'UTC')"
+            end = f"{start} + INTERVAL 1 {unit}"
+            where, params = "", [service]
+        else:
+            start = "window_start AT TIME ZONE 'UTC'"
+            end = "window_end AT TIME ZONE 'UTC'"
+            where = "AND CAST(window_start AT TIME ZONE 'UTC' AS DATE) = ?"
+            params = [service, day]
+        metrics = self.rows(
+            f"""SELECT {start} AS start, {end} AS "end", sum(log_count) AS log_count,
+                       sum(error_count) AS error_count, sum(warn_count) AS warn_count,
+                       max(p95_latency_ms) AS p95_latency_ms
+                FROM {self._file('Window metrics')}
+                WHERE service = ? AND date_diff('minute', window_start, window_end) = {minutes}
+                  {where}
+                GROUP BY 1, 2 ORDER BY 1""", params)
+        marks = self.rows(
+            f"""SELECT {start} AS time, detector_type AS detector, count(*) AS signals
+                FROM {self._file('Anomaly signals')} WHERE service = ? {where}
+                GROUP BY 1, 2 ORDER BY 1""", params)
+        return {"metrics": metrics, "marks": marks,
+                "grain": f"{minutes}-minute windows" if day is not None else f"one bar per {unit}"}
+
+    def incidents(self, detectors: tuple = (), min_agree: int = 1, service: str = "",
+                  limit: int = 200) -> list[dict]:
+        clauses, params = ["detector_count >= ?"], [int(min_agree)]
+        if detectors:
+            clauses.append("list_has_any(detectors, ?)")
+            params.append(list(detectors))
+        if service:
+            clauses.append("service = ?")
+            params.append(service)
+        return self.rows(
+            f"""SELECT rank, incident_id, severity, service,
+                       strftime(start AT TIME ZONE 'UTC', '%Y-%m-%d %H:%M:%S') AS start_utc,
+                       round(date_diff('second', start, "end") / 60, 1) AS minutes,
+                       detectors, detector_count, signal_count, anomaly_ids
+                FROM {self._file('Incidents')} WHERE {' AND '.join(clauses)}
+                ORDER BY rank LIMIT {int(limit)}""", params)
+
+    def incident_signals(self, anomaly_ids: list, limit: int = 12) -> list[dict]:
+        """One signal from each detector first, then the rest in time order."""
+        return self.rows(
+            f"""SELECT *, strftime(window_start AT TIME ZONE 'UTC', '%Y-%m-%d %H:%M:%S') AS start_utc
+                FROM {self._file('Anomaly signals')} WHERE list_contains(?, anomaly_id)
+                QUALIFY true
+                ORDER BY row_number() OVER (PARTITION BY detector_type ORDER BY window_start),
+                         window_start, detector_type
+                LIMIT {int(limit)}""", [list(anomaly_ids)])
+
+    def vm_durations(self) -> list[dict]:
+        """First-to-last time of every VM instance, with whether the timing detector flagged it."""
+        return self.rows(
+            f"""SELECT v.*, a.entity_id IS NOT NULL AS flagged
+                FROM (SELECT instance_id, min(source_file) AS source_file, count(*) AS events,
+                             epoch(max(timestamp) - min(timestamp)) AS seconds
+                      FROM logs WHERE instance_id IS NOT NULL GROUP BY 1) v
+                LEFT JOIN (SELECT DISTINCT entity_id FROM {self._file('Anomaly signals')}
+                           WHERE detector_type = 'timing') a ON a.entity_id = v.instance_id
+                ORDER BY seconds DESC""")
+
+    def vm_flagged(self) -> list[dict]:
+        return self.rows(
+            f"""SELECT entity_id AS instance_id, severity, round(score, 1) AS score,
+                       round(observed_value, 1) AS step_seconds,
+                       round(baseline_value, 1) AS healthy_seconds,
+                       split_part(evidence_refs[1], ':', 1) AS source_file
+                FROM {self._file('Anomaly signals')} WHERE detector_type = 'timing'
+                ORDER BY score DESC""")
+
+    def vm_steps(self, instance_id: str) -> list[dict]:
+        """Each step of one VM beside the median for the same step across all VMs."""
+        return self.rows(
+            """WITH steps AS (
+                   SELECT instance_id, template_id, template,
+                          lag(template_id) OVER w AS previous,
+                          epoch(timestamp - lag(timestamp) OVER w) AS seconds,
+                          row_number() OVER w AS position
+                   FROM logs WHERE instance_id IS NOT NULL
+                   WINDOW w AS (PARTITION BY instance_id ORDER BY timestamp, source_line)),
+               typical AS (
+                   SELECT previous, template_id, median(seconds) AS median_seconds
+                   FROM steps WHERE previous IS NOT NULL GROUP BY 1, 2)
+               SELECT position, regexp_replace(template, '^\\[instance: <UUID>\\] ', '') AS step,
+                      seconds, median_seconds
+               FROM steps JOIN typical USING (previous, template_id)
+               WHERE instance_id = ? ORDER BY position""", [instance_id])

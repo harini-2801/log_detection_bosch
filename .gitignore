@@ -10,3 +10,4 @@ data/features/
 data/logpulse.duckdb
 artifacts/
 reports/agent1/*/
+reports/agent2/*/

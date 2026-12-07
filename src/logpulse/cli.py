@@ -22,7 +22,7 @@ def main(argv=None) -> int:
         if name != "inspect":
             command.add_argument("--config", required=name == "approve", help="parser config file")
         if name == "run":
-            command.add_argument("--provider", help="none | anthropic | mock")
+            command.add_argument("--provider", help="none | groq | mock")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 

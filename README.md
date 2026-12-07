@@ -96,13 +96,29 @@ Off by default. Without one, `run` on an unknown format stops and says adaptatio
 unavailable.
 
 ```powershell
-.venv\Scripts\python -m pip install anthropic
-$env:LOGPULSE_LLM_PROVIDER = "anthropic"   # sign in with `ant auth login`, or set ANTHROPIC_API_KEY
+.venv\Scripts\python -m pip install groq
+$env:LOGPULSE_LLM_PROVIDER = "groq"
+$env:GROQ_API_KEY = "<your key>"   # from https://console.groq.com/keys
+# optional: $env:GROQ_MODEL (default openai/gpt-oss-120b)
 ```
 
 This sends file statistics and 20 sample log lines to the API. Do not enable it for logs you
-may not share. The Claude provider is tested against a fake client only, not the live API.
+may not share. The Groq provider is tested against a fake client only, not the live API.
 Another vendor needs one class with a `propose(profile)` method in `adaptation.py`.
+
+## Agent 2: anomaly detection
+
+Run after Agent 1 has processed a dataset:
+
+```powershell
+.venv\Scripts\python -m logpulse.agent2 --dataset openstack
+.venv\Scripts\python scripts\evaluate_anomalies.py openstack bgl   # needs data/raw labels
+```
+
+It writes `metrics.parquet`, `anomalies.parquet` and `incidents.parquet` next to
+`logs.parquet` in `data/processed/<dataset>/`. The dashboard
+(`.venv\Scripts\python -m streamlit run dashboard/app.py`) shows them. Settings are in `configs/agent2.json`. Results and limits:
+`reports/agent2/IMPLEMENTATION_REPORT.md`.
 
 ## Outputs
 
@@ -130,6 +146,11 @@ Pick a dataset and a view in the sidebar.
 
 | View | Shows |
 |---|---|
+| Command Center | Incident and signal totals, signals over time, service heat map |
+| Anomaly Timeline | Window metrics for a service, with each detector's signals marked |
+| Incidents | Ranked incidents with plain-language reasons and evidence log lines |
+| VM Timing | Every VM's lifetime, and step-by-step timing of flagged VMs |
+| Detector Scorecard | Evaluation against ground truth (after running the evaluation script) |
 | Overview | Record counts, processing time, pipeline steps, severity, services, components |
 | Ingestion | Input files and hashes, detected field patterns, line shapes, sample lines |
 | Parser & Guardrails | Validation result, field extraction rates, the parser configuration |

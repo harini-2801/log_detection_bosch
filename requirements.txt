@@ -3,7 +3,10 @@ pyarrow>=17
 drain3>=0.9.11
 jsonschema>=4.20
 tzdata
+numpy
+# Agent 2: Isolation Forest comparison
+scikit-learn>=1.5
 pytest>=8
-# Optional, only for AI-assisted adaptation: pip install anthropic
+# Optional, only for AI-assisted adaptation: pip install groq
 # Dashboard
 streamlit>=1.50

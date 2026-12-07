@@ -7,11 +7,12 @@ name = "logpulse"
 version = "0.1.0"
 description = "LogPulse AIOps: Agent 1 (Log Intelligence)"
 requires-python = ">=3.11"
-dependencies = ["duckdb>=1.1", "pyarrow>=17", "drain3>=0.9.11", "jsonschema>=4.20", "tzdata"]
+dependencies = ["duckdb>=1.1", "pyarrow>=17", "drain3>=0.9.11", "jsonschema>=4.20", "tzdata", "numpy"]
 
 [project.optional-dependencies]
-llm = ["anthropic"]
+llm = ["groq"]
 dashboard = ["streamlit>=1.50"]
+ml = ["scikit-learn>=1.5"]
 dev = ["pytest>=8"]
 
 [tool.setuptools.packages.find]

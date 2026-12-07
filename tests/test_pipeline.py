@@ -6,7 +6,7 @@ import jsonschema
 import pytest
 
 from logpulse.agent1 import pipeline
-from logpulse.agent1.adaptation import (AdaptationError, AnthropicProvider, MockProvider,
+from logpulse.agent1.adaptation import (AdaptationError, GroqProvider, MockProvider,
                                         get_provider)
 from logpulse.agent1.inspection import sha256
 from logpulse.agent1.storage import SCHEMA, connect
@@ -127,20 +127,21 @@ def test_needs_review_then_human_approval(tmp_path, raw):
 
 
 def test_provider_reply_handling():
-    def client(stop_reason, text):
-        response = SimpleNamespace(stop_reason=stop_reason,
-                                   content=[SimpleNamespace(type="text", text=text)])
-        messages = SimpleNamespace(create=lambda **kwargs: response)
-        return SimpleNamespace(beta=SimpleNamespace(messages=messages))
+    def client(finish_reason, text):
+        choice = SimpleNamespace(finish_reason=finish_reason,
+                                 message=SimpleNamespace(content=text))
+        response = SimpleNamespace(choices=[choice])
+        completions = SimpleNamespace(create=lambda **kwargs: response)
+        return SimpleNamespace(chat=SimpleNamespace(completions=completions))
 
     profile = dict.fromkeys(
         ["files", "candidate_match_rates", "structured_keys", "common_shapes", "samples"], [])
     reply = '```json\n{"config": {"a": 1}, "explanation": "x"}\n```'
-    assert AnthropicProvider(client=client("end_turn", reply)).propose(profile).config == {"a": 1}
-    for bad in (client("end_turn", "import os"), client("refusal", ""),
-                client("end_turn", '{"config": "rm -rf"}')):
+    assert GroqProvider(client=client("stop", reply)).propose(profile).config == {"a": 1}
+    for bad in (client("stop", "import os"), client("length", ""),
+                client("stop", '{"config": "rm -rf"}')):
         with pytest.raises(AdaptationError):
-            AnthropicProvider(client=bad).propose(profile)
+            GroqProvider(client=bad).propose(profile)
 
 
 def test_drain3_templates():
