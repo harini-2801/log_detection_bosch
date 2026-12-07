@@ -1,4 +1,9 @@
 duckdb>=1.1
 pyarrow>=17
-pydantic>=2.7
+drain3>=0.9.11
+jsonschema>=4.20
+tzdata
 pytest>=8
+# Optional, only for AI-assisted adaptation: pip install anthropic
+# Dashboard
+streamlit>=1.50

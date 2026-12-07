@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LogPulse declarative parser configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["config_version", "source_format", "input_type", "fields", "timestamp"],
+  "properties": {
+    "config_version": {"const": 1},
+    "source_format": {"type": "string", "minLength": 1, "maxLength": 80},
+    "description": {"type": "string", "maxLength": 1000},
+    "input_type": {"enum": ["text", "csv", "json", "jsonl"]},
+    "patterns": {
+      "description": "Text input only. Tried in order; the first full match wins.",
+      "type": "array", "minItems": 1, "maxItems": 5,
+      "items": {"type": "string", "maxLength": 1000}
+    },
+    "extractors": {
+      "description": "Extra named groups searched for inside an already extracted value.",
+      "type": "array", "maxItems": 10,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["from", "regex"],
+        "properties": {"from": {"type": "string"}, "regex": {"type": "string", "maxLength": 1000}}
+      }
+    },
+    "fields": {
+      "description": "Canonical field -> regex group name (text) or column/key (structured).",
+      "type": "object", "additionalProperties": false, "required": ["timestamp", "message"],
+      "properties": {
+        "timestamp": {"type": "string"}, "severity": {"type": "string"},
+        "service": {"type": "string"}, "component": {"type": "string"},
+        "message": {"type": "string"}, "request_id": {"type": "string"},
+        "instance_id": {"type": "string"}, "latency": {"type": "string"}
+      }
+    },
+    "timestamp": {
+      "type": "object", "additionalProperties": false, "required": ["format", "timezone"],
+      "properties": {
+        "format": {"type": "string", "description": "strptime format, 'iso8601' or 'epoch_seconds'"},
+        "timezone": {"type": "string", "description": "IANA name used when the value has no offset"},
+        "epoch_hint": {"type": "string", "description": "Unmapped source field with epoch seconds, used only to settle local times repeated when clocks go back"}
+      }
+    },
+    "severity_map": {
+      "type": "object",
+      "additionalProperties": {"enum": ["TRACE", "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "FATAL"]}
+    },
+    "latency_unit": {"enum": ["s", "ms"]},
+    "withhold": {
+      "description": "Source fields removed from every output, e.g. ground-truth labels.",
+      "type": "array", "items": {"type": "string"}
+    }
+  }
+}

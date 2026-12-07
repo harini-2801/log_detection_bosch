@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "logpulse"
+version = "0.1.0"
+description = "LogPulse AIOps: Agent 1 (Log Intelligence)"
+requires-python = ">=3.11"
+dependencies = ["duckdb>=1.1", "pyarrow>=17", "drain3>=0.9.11", "jsonschema>=4.20", "tzdata"]
+
+[project.optional-dependencies]
+llm = ["anthropic"]
+dashboard = ["streamlit>=1.50"]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["logpulse*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "dashboard"]
+testpaths = ["tests"]

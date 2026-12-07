@@ -1,0 +1,38 @@
+{
+  "config_version": 1,
+  "source_format": "openstack-nova-oslo-log",
+  "description": "Loghub OpenStack: '<logfile> <date> <time> <pid> <level> <module> [<request context>] <message>'. The logs carry no timezone (UTC assumed). The HTTP 'time:' value is taken to be seconds.",
+  "input_type": "text",
+  "patterns": [
+    "(?P<service>[a-z-]+)\\.log\\S* (?P<ts>\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d+) (?P<pid>\\d+) (?P<level>[A-Z]+) (?P<module>\\S+)(?: \\[(?P<context>[^\\]]*)\\])?(?: (?P<msg>.*))?"
+  ],
+  "extractors": [
+    {
+      "from": "context",
+      "regex": "(?P<request>req-[0-9a-f-]{36})"
+    },
+    {
+      "from": "msg",
+      "regex": "\\[instance: (?P<instance>[0-9a-f-]{36})\\]"
+    },
+    {
+      "from": "msg",
+      "regex": "status: \\d+ len: \\d+ time: (?P<duration>\\d+\\.\\d+)"
+    }
+  ],
+  "fields": {
+    "timestamp": "ts",
+    "severity": "level",
+    "service": "service",
+    "component": "module",
+    "message": "msg",
+    "request_id": "request",
+    "instance_id": "instance",
+    "latency": "duration"
+  },
+  "timestamp": {
+    "format": "%Y-%m-%d %H:%M:%S.%f",
+    "timezone": "UTC"
+  },
+  "latency_unit": "s"
+}
