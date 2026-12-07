@@ -1,0 +1,28 @@
+{
+  "config_version": 1,
+  "source_format": "bgl-ras",
+  "description": "Loghub BGL: '<label> <epoch> <date> <node> <local time> <node> <type> <component> <level> <message>'. The label is ground truth and is withheld. Local time is US Pacific, as shown by its offset from the epoch column. The second pattern keeps lines that lack the type, component or level fields.",
+  "input_type": "text",
+  "patterns": [
+    "(?P<label>\\S+) (?P<epoch>\\d{10}) (?P<date>\\S+) (?P<node>\\S+) (?P<ts>\\d{4}-\\d\\d-\\d\\d-\\d\\d\\.\\d\\d\\.\\d\\d\\.\\d+) (?P<node_repeat>\\S+) (?P<type>[A-Z_]+) (?P<component>[A-Z_]+) (?P<level>INFO|WARNING|SEVERE|ERROR|FATAL|FAILURE)(?: (?P<msg>.*))?",
+    "(?P<label>\\S+) (?P<epoch>\\d{10}) (?P<date>\\S+) (?P<node>\\S+) (?P<ts>\\d{4}-\\d\\d-\\d\\d-\\d\\d\\.\\d\\d\\.\\d\\d\\.\\d+) (?P<msg>.*)"
+  ],
+  "fields": {
+    "timestamp": "ts",
+    "severity": "level",
+    "component": "component",
+    "message": "msg"
+  },
+  "timestamp": {
+    "format": "%Y-%m-%d-%H.%M.%S.%f",
+    "timezone": "America/Los_Angeles",
+    "epoch_hint": "epoch"
+  },
+  "severity_map": {
+    "SEVERE": "ERROR",
+    "FAILURE": "FATAL"
+  },
+  "withhold": [
+    "label"
+  ]
+}

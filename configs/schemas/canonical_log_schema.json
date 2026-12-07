@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LogPulse canonical log record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["timestamp", "severity", "service", "component", "message", "source_file",
+               "source_line", "raw_message", "request_id", "instance_id", "latency_ms",
+               "template_id", "template", "parse_status", "attributes"],
+  "properties": {
+    "timestamp": {"type": "string", "format": "date-time", "description": "UTC"},
+    "severity": {"enum": ["TRACE", "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "FATAL", null]},
+    "service": {"type": ["string", "null"]},
+    "component": {"type": ["string", "null"]},
+    "message": {"type": "string"},
+    "source_file": {"type": "string"},
+    "source_line": {"type": "integer", "minimum": 1},
+    "raw_message": {"type": "string", "description": "Original record, minus any withheld fields"},
+    "request_id": {"type": ["string", "null"]},
+    "instance_id": {"type": ["string", "null"]},
+    "latency_ms": {"type": ["number", "null"], "description": "Only when the config declares the unit"},
+    "template_id": {"type": ["string", "null"]},
+    "template": {"type": ["string", "null"]},
+    "parse_status": {"enum": ["parsed", "partial"]},
+    "attributes": {"type": ["string", "null"], "description": "JSON object of other source fields"}
+  }
+}
